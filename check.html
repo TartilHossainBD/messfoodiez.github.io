@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>MessMate connection check</title>
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--tx:#0f1b33;--mu:#5b6b86;--ok:#0f8a4b;--bad:#c62828;--warn:#b26a00;--line:#dfe6f2;--pri:#2457e6}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1424;--card:#16203a;--tx:#eaf0ff;--mu:#9aa9c7;--line:#2a3757;--pri:#6b93ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px}
+.w{max-width:640px;margin:0 auto}.c{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+h1{font-size:22px;margin:4px 0 6px}h2{font-size:16px;margin:0 0 8px}.mu{color:var(--mu);font-size:14px}
+input{width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);margin:6px 0 10px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:var(--pri);color:#fff;cursor:pointer;width:100%}
+button.g{background:transparent;color:var(--pri);border:1px solid var(--line);width:auto;padding:8px 12px;font-size:14px}
+.r{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.r:first-child{border-top:0}.i{font-size:18px;line-height:1.3}
+.t{font-weight:700}.d{font-size:13px;color:var(--mu);word-break:break-word}code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;word-break:break-all}
+.res{border-left:5px solid var(--pri);border-radius:10px;background:var(--bg);padding:12px 14px}.res.ok{border-color:var(--ok)}.res.bad{border-color:var(--bad)}.res.warn{border-color:var(--warn)}
+ol{padding-left:20px;margin:6px 0}li{margin:4px 0}
+</style></head><body><div class="w">
+<h1>🩺 MessMate connection check</h1>
+<p class="mu">Use this when sign-in says <b>"Network error"</b>. It tests the same connection your site uses and tells you in plain words what is wrong. Upload this file next to <code>index.html</code>, open it at <b>your website address</b> (not from your computer), then delete it when you are done.</p>
+
+<div class="c"><h2>1. Your website address</h2>
+<div id="origin" class="t"></div>
+<div class="mu">This exact text must be the value of the <code>ALLOWED_ORIGINS</code> secret in Supabase.</div></div>
+
+<div class="c"><h2>2. Your Supabase PROJECT_REF</h2>
+<input id="ref" placeholder="for example  abcdxyzabcdxyzabcdxy" autocomplete="off" autocapitalize="off" spellcheck="false">
+<button id="go">Run the check</button></div>
+
+<div id="out" class="c" style="display:none"><h2>Results</h2><div id="steps"></div></div>
+<div id="verdict" style="display:none"></div>
+<div id="cp" class="c" style="display:none"><div class="mu" style="margin-bottom:8px">Still stuck? Copy this and send it to your helper.</div><button class="g" id="copy">Copy results</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const origin=location.origin;
+$("origin").textContent=origin==="null"||location.protocol==="file:"?"(this page is opened from your computer)":origin;
+try{$("ref").value=localStorage.getItem("mm_ref")||""}catch(e){}
+let log=[];
+function step(ok,title,detail){log.push((ok===true?"[OK] ":ok===false?"[FAIL] ":"[WARN] ")+title+(detail?" - "+detail:""));
+  $("steps").insertAdjacentHTML("beforeend",`<div class="r"><div class="i">${ok===true?"✅":ok===false?"❌":"⚠️"}</div><div><div class="t">${esc(title)}</div>${detail?`<div class="d">${esc(detail)}</div>`:""}</div></div>`)}
+function verdict(kind,title,html){log.push("VERDICT: "+title);const v=$("verdict");v.style.display="block";v.innerHTML=`<div class="c"><div class="res ${kind}"><h2>${title}</h2>${html}</div></div>`;$("cp").style.display="block"}
+const norm=raw=>{raw=String(raw||"").trim().replace(/^["']|["']$/g,"");const m=raw.match(/([a-z0-9]{15,30})\.supabase\.co/i);return m?m[1].toLowerCase():raw.replace(/\/+$/,"").toLowerCase()};
+async function probe(url,opt){try{const r=await fetch(url,Object.assign({cache:"no-store"},opt||{}));const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}return {ok:true,status:r.status,text:t,json:j}}catch(e){let reach=false;try{await fetch(url,Object.assign({cache:"no-store",mode:"no-cors"},opt&&opt.method==="POST"?{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:opt.body}:{}));reach=true}catch(e2){}return {ok:false,reach:reach}}}
+function classify(res){
+  if(!res.ok)return res.reach?"cors":"unreachable";
+  const j=res.json||{},msg=String(j.error||j.message||"");
+  if(res.status===401||/invalid jwt|jwt/i.test(msg))return "jwt";
+  if(res.status===404&&(/not.?found/i.test(msg)||j.code==="NOT_FOUND"))return "nofunction";
+  if(/not allowed/i.test(msg))return "origin";
+  if(/not configured/i.test(msg))return "secrets";
+  if(j&&(j.error==="Mess not found"||j.ok===false||j.ok===true))return "ok";
+  if(res.status>=500)return "crash";
+  return "unknown";
+}
+$("go").onclick=async()=>{
+  log=[];$("steps").innerHTML="";$("verdict").style.display="none";$("out").style.display="block";
+  const raw=$("ref").value,ref=norm(raw);try{localStorage.setItem("mm_ref",ref)}catch(e){}
+  if(!ref){step(false,"Type your PROJECT_REF first");return}
+  if(/your_project_ref/i.test(raw)){step(false,"That is still the placeholder text","Replace it with your real PROJECT_REF (Supabase → Project Settings → General → Reference ID).");return}
+  step(origin!=="null"&&location.protocol!=="file:"?true:null,"Page address: "+(origin==="null"?"computer file":origin),origin==="null"||location.protocol==="file:"?"Open this page from your real website address, otherwise the test cannot see the real problem.":"");
+  step(/^[a-z0-9]{20}$/.test(ref)?true:null,"PROJECT_REF looks "+(/^[a-z0-9]{20}$/.test(ref)?"right":"unusual")+": "+ref,/^[a-z0-9]{20}$/.test(ref)?"":"A Supabase project reference is normally exactly 20 letters and numbers. Check for typos or a missing letter.");
+  // the address written inside your own website files must match
+  if(location.protocol!=="file:"){
+    for(const f of ["index.html","admin.html"]){
+      try{
+        const r=await fetch("/"+f+"?nocache="+Date.now(),{cache:"no-store"});
+        if(!r.ok){step(null,f+" could not be opened from your website","HTTP "+r.status+". Upload it next to check.html.");continue}
+        const t=await r.text(),m=t.match(/SUPABASE_URL\s*=\s*["']([^"']*)["']/);
+        if(!m){step(null,f+": no SUPABASE_URL line found","You may have uploaded an older file. Upload the newest "+f+".");continue}
+        const v=m[1];
+        if(/your_project_ref/i.test(v))step(false,f+" still has the placeholder","It says "+v+". Replace YOUR_PROJECT_REF with "+ref+", save, and upload the file again.");
+        else if(/\/\s*$/.test(v))step(false,f+" has a / at the end of SUPABASE_URL","It says "+v+". Remove the last / , save, and upload the file again.");
+        else if(norm(v)!==ref)step(false,f+" points to a different project","It says "+v+" but you typed "+ref+". Make them the same, save, and upload the file again.");
+        else step(true,f+" has the right address");
+      }catch(e){step(null,f+" could not be read","Skipped.")}
+    }
+  }
+  const base="https://"+ref+".supabase.co/functions/v1/api";
+  // test 1: the same kind of request the site makes when it looks up a mess
+  const a=await probe(base+"?m=test&meta=1");let k=classify(a);
+  step(k==="ok",k==="ok"?"The backend answered correctly":"The backend test failed",a.ok?("HTTP "+a.status+": "+a.text.slice(0,140)):(a.reach?"The server is there, but your browser blocked the answer.":"The browser could not reach the address at all."));
+  // test 2: the same kind of request the sign-in makes
+  const bres=await probe(base,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"loadState",mess:"test"})});
+  const k2=classify(bres);if(k==="ok"&&k2!=="ok")k=k2;
+  if(k2==="ok"||bres.ok)step(k2==="ok",k2==="ok"?"A sign-in style request works":"A sign-in style request failed",bres.ok?("HTTP "+bres.status+": "+bres.text.slice(0,140)):"");
+  else step(false,"A sign-in style request failed",bres.reach?"The server is there, but your browser blocked the answer.":"Could not reach the server.");
+  const O=`<code>${esc(origin)}</code>`,L=(...x)=>"<ol>"+x.map(i=>"<li>"+i+"</li>").join("")+"</ol>";
+  if(k==="ok")return verdict("ok","✅ The connection is fine","<p>Your site can talk to the backend. If sign-in still shows an error, read the message shown on the sign-in screen (it now tells the real reason), or run <b>admin.html → Traffic → System check</b>.</p>");
+  if(k==="origin")return verdict("bad","❌ Your website address is not allowed","<p>The backend refuses requests from <b>"+O+"</b> because it is not in <code>ALLOWED_ORIGINS</code>.</p>"+L("Supabase → <b>Edge Functions → Secrets</b>.","Set <code>ALLOWED_ORIGINS</code> to exactly: "+O+" (no <code>/</code> at the end, no quotes, no spaces). Several addresses: separate them with a comma.","Open the function <code>api</code> and press <b>Deploy</b> again.","Run this check again."));
+  if(k==="cors")return verdict("bad","❌ The browser blocked the answer (most common: ALLOWED_ORIGINS or JWT)","<p>The server is reachable, but the browser is not allowed to read what it says. Check these in order:</p>"+L("<b>ALLOWED_ORIGINS</b> must be exactly "+O+" (starts with <code>https://</code>, no <code>/</code> at the end, same spelling: <code>www</code> or not, <code>.pages.dev</code> address). Preview links such as <code>abc123.yourname.pages.dev</code> are different addresses.","<b>Verify JWT must be OFF</b>: Supabase → Edge Functions → <code>api</code> → Details → switch off <i>Verify JWT</i> / <i>Enforce JWT Verification</i>.","Deploy the newest <code>index.ts</code> (the new one shows a clear message instead of this).","Supabase → Edge Functions → <code>api</code> → <b>Logs</b>. If you see an error when the function starts, copy it and send it to your helper."));
+  if(k==="jwt")return verdict("bad","❌ Verify JWT is switched ON","<p>The Supabase gateway rejects your site before the backend runs.</p>"+L("Supabase → <b>Edge Functions</b> → click <code>api</code> → <b>Details</b>.","Turn <b>OFF</b> the switch <i>Verify JWT</i> / <i>Enforce JWT Verification</i>. Save.","If you deploy with the command line, always add <code>--no-verify-jwt</code>."));
+  if(k==="nofunction")return verdict("bad","❌ The function <code>api</code> was not found","<p>Either the PROJECT_REF is wrong or the function is not deployed under the exact name <code>api</code>.</p>"+L("Compare the PROJECT_REF in the address bar of your Supabase dashboard with <code>"+esc(ref)+"</code>.","Supabase → Edge Functions: the function must be called exactly <code>api</code> (small letters) and show as deployed."));
+  if(k==="secrets")return verdict("bad","❌ The backend has no secrets yet","<p>Open Supabase → Edge Functions → Secrets and add them as in the guide (Part 4C). Then <b>Deploy</b> the function again.</p>");
+  if(k==="unreachable")return verdict("bad","❌ The address cannot be reached","<p>Nothing answers at <code>https://"+esc(ref)+".supabase.co</code>.</p>"+L("The PROJECT_REF has a typo (compare it letter by letter).","Your phone or computer is offline, or an ad-blocker / school / office network blocks <code>supabase.co</code>. Try mobile data.","Your Supabase project is <b>paused</b> (free projects pause after 7 days without use). Open the Supabase dashboard and press <b>Restore</b>.","The function crashes the moment it starts. Look at Edge Functions → <code>api</code> → <b>Logs</b>."));
+  if(k==="crash")return verdict("bad","❌ The backend returned a server error","<p>Open Supabase → Edge Functions → <code>api</code> → <b>Logs</b>, copy the newest red line, and send it to your helper.</p>");
+  verdict("warn","⚠️ Unexpected answer","<p>The backend answered with something unusual. Press <b>Copy results</b> below and send it to your helper.</p>");
+};
+$("copy").onclick=async()=>{const t="MessMate check\nPage: "+origin+"\n"+log.join("\n");try{await navigator.clipboard.writeText(t);$("copy").textContent="Copied ✓"}catch(e){prompt("Copy this text:",t)}};
+</script></body></html>
