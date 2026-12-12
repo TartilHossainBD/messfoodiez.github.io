@@ -3592,7 +3592,7 @@ function pollPopupHTML(p){
   const locked=mine!==undefined||!open;
   return `<div class="v8m"><div class="v8h" style="background:linear-gradient(135deg,#7c3aed,#2563eb 60%,#0ea5e9)"><button class="v8x" onclick="closePollPopup()" aria-label="Close">×</button><div style="font-size:30px;position:relative">🗳</div><h3 style="margin-top:6px;font-size:19px;line-height:1.3">${esc(p.question)}</h3><p>${open?"Open":"Closed"} · ${total} vote${total===1?"":"s"} · ${esc(timeAgo(p.createdAt))}</p></div>
   <div class="v8b">${p.options.map((o,i)=>{const pct=total?Math.round(counts[i]/total*100):0;return `<button class="po ${mine===i?"on":""}" ${locked?"disabled":""} ${locked?"":`onclick="pollVote('${p.id}',${i})"`}><i style="width:${pct}%"></i><span>${mine===i?"✓ ":""}${esc(o)}</span><b>${counts[i]} · ${pct}%</b></button>`}).join("")}
-  <p class="note" style="margin-top:12px">${mine!==undefined?"🔒 You voted for “"+esc(p.options[mine]||"")+"”. Your vote is final and cannot be changed.":!open?"This poll is closed. Votes are final.":"Tap an option to cast your vote. You can vote only once."}</p>
+  <p class="note" style="margin-top:12px">${mine!==undefined?" You voted for “"+esc(p.options[mine]||"")+"”. Your vote is final and cannot be changed.":!open?"This poll is closed. Votes are final.":"Tap an option to cast your vote. You can vote only once."}</p>
   <div class="modalactions" style="padding:0;margin-top:6px"><button class="btn" style="width:100%" onclick="closePollPopup()">${locked?"Done":"Maybe later"}</button></div></div></div>`;
 }
 function paintPollPopup(){
